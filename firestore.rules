@@ -33,6 +33,24 @@ service cloud.firestore {
         allow read: if signedIn();
       }
 
+      // Raw match reports, derived team summaries, the correction log and
+      // external ratings. Written only by the server (Admin SDK).
+      match /reports/{reportId} {
+        allow read: if signedIn();
+      }
+
+      match /teamSummaries/{teamId} {
+        allow read: if signedIn();
+      }
+
+      match /corrections/{correctionId} {
+        allow read: if signedIn();
+      }
+
+      match /external/{teamId} {
+        allow read: if signedIn();
+      }
+
       match /teams/{teamId} {
         allow read: if signedIn();
 

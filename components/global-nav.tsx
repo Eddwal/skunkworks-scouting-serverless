@@ -64,7 +64,7 @@ export function GlobalNav() {
   const currentApp = APPS.find(app => pathname.startsWith(app.href)) || APPS[0];
 
   return (
-    <header className="sticky top-0 z-50 flex h-14 items-center justify-between border-b bg-background/95 px-4 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+    <header className="sticky top-0 z-50 flex h-14 items-center justify-between border-b bg-background/95 px-4 backdrop-blur supports-[backdrop-filter]:bg-background/60 print:hidden">
       <div className="flex items-center gap-4">
         {/* Logo and App Switcher */}
         <DropdownMenu>

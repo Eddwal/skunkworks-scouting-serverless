@@ -51,21 +51,21 @@ export const APPS: AppRegistryItem[] = [
   { 
     name: 'Schedule',
     title: 'Schedule',
-    description: 'View upcoming matches',
+    description: 'Upcoming matches, results and links',
     href: '/schedule', 
     icon: CalendarIcon 
   },
   { 
-    name: 'Team Viewer',
-    title: 'Team Viewer',
-    description: 'Analyze team performance',
+    name: 'Team',
+    title: 'Team',
+    description: 'Every match, reliability and notes for one team',
     href: '/team-viewer', 
     icon: UsersIcon 
   },
   { 
-    name: 'Pre-Match',
-    title: 'Pre-Match Dashboard',
-    description: 'Strategy and match prep',
+    name: 'Match View',
+    title: 'Match View',
+    description: 'The six robots in a match: prediction and what to watch for',
     href: '/pre-match-dashboard', 
     icon: ChartBarIcon 
   },

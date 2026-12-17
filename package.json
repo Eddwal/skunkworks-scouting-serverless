@@ -14,7 +14,9 @@
     "generate-year": "node scripts/generate-year.mjs",
     "seed-demo-event": "node scripts/add-demo-event.mjs",
     "test": "vitest run tests/unit",
-    "test:e2e": "vitest run --config vitest.e2e.config.ts"
+    "test:e2e": "vitest run --config vitest.e2e.config.ts",
+    "test:int": "vitest run --config vitest.integration.config.ts",
+    "seed:season": "tsx --tsconfig tsconfig.json scripts/seed-season.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.6.0",
@@ -45,6 +47,7 @@
     "zod": "^4.4.3"
   },
   "devDependencies": {
+    "@firebase/rules-unit-testing": "^5.0.2",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19",
@@ -60,6 +63,7 @@
     "prettier": "^3.8.3",
     "prettier-plugin-tailwindcss": "^0.8.0",
     "tailwindcss": "^4",
+    "tsx": "^4.23.16",
     "typescript": "^5",
     "vite": "^8.1.5",
     "vitest": "4.1.10"

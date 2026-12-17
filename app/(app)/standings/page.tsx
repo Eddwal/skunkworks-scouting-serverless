@@ -1,55 +1,41 @@
 import 'server-only';
 import { Suspense } from 'react';
-import StandingsClient from './standings-client';
-import { adminDb } from '@/lib/firebase/firebase-admin';
-import { TeamData } from '@/lib/firebase/converters';
-import { unstable_cache } from 'next/cache';
-
-const getCachedTeams = unstable_cache(
-  async (eventId: string) => {
-    const teamsSnapshot = await adminDb.collection('events').doc(eventId).collection('teams').get();
-    const fetchedTeams = teamsSnapshot.docs.map(doc => ({
-      id: doc.id,
-      ...doc.data()
-    })) as (TeamData & { id: string })[];
-    
-    // Sort numerically initially
-    fetchedTeams.sort((a, b) => parseInt(a.id) - parseInt(b.id));
-    return fetchedTeams;
-  },
-  ['teams-for-event'],
-  { tags: ['events', 'standings'] }
-);
+import { getSeason, hasSeason } from '@/lib/games/seasons';
+import { allianceResiduals } from '@/lib/scouting/accuracy';
+import { crossCheck, pickRating } from '@/lib/scouting/external';
+import { ownRatings } from '@/lib/scouting/opr';
+import { getEventSummaries, getExternal, getSchedule, getTeamInfo } from '@/lib/scouting/server/read';
+import { EmptyState } from '@/components/scouting/page-parts';
+import { StandingsClient } from './standings-client';
 
 export const metadata = {
   title: 'Standings',
-  description: 'Leaderboard of all teams',
+  description: 'Every team on every stat, with ranks, coverage and a cross-check against outside ratings',
 };
 
-export default async function StandingsPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ event?: string }>;
-}) {
-  const resolvedParams = await searchParams;
-  const eventId = resolvedParams.event || '';
+export default async function StandingsPage({ searchParams }: { searchParams: Promise<{ event?: string }> }) {
+  const { event: eventId = '' } = await searchParams;
+  if (!eventId) return <EmptyState title="Choose an event" className="m-4" />;
+  const year = eventId.slice(0, 4);
+  if (!hasSeason(year)) return <EmptyState title={`No season file for ${year}`} className="m-4">Add lib/games/{year}/season.ts.</EmptyState>;
+  const season = getSeason(year);
 
-  let initialTeams: (TeamData & { id: string })[] = [];
-
-  if (eventId) {
-    try {
-      initialTeams = await getCachedTeams(eventId);
-    } catch (error) {
-      console.error('Error fetching teams on server:', error);
-    }
-  }
+  const [summaries, schedule, info, external] = await Promise.all([getEventSummaries(eventId), getSchedule(eventId), getTeamInfo(eventId), getExternal(eventId)]);
+  const rating = pickRating(external, ownRatings(season, schedule), summaries.length);
 
   return (
-    <Suspense fallback={<div className="p-4">Loading Standings...</div>}>
-      <StandingsClient 
-        initialTeams={initialTeams}
-        serverEventId={eventId}
-      />
-    </Suspense>
+    <div className="mx-auto max-w-7xl p-3 sm:p-4">
+      <Suspense fallback={<div className="p-4">Loading standings…</div>}>
+        <StandingsClient
+          year={year}
+          eventId={eventId}
+          summaries={summaries}
+          claims={Object.fromEntries(Object.entries(info).map(([t, i]) => [t, i.capabilities]))}
+          rating={rating}
+          crossRows={rating ? crossCheck(season, summaries, rating) : []}
+          residuals={allianceResiduals(season, schedule, summaries)}
+        />
+      </Suspense>
+    </div>
   );
 }
