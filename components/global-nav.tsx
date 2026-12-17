@@ -6,6 +6,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/hooks/use-auth';
 import { useEvent } from '@/hooks/use-event';
 import { useScouts } from '@/hooks/use-scouts';
+import { useOfflineReady } from '@/hooks/use-offline-ready';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import {
@@ -27,8 +28,25 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { CaretDownIcon, SignOutIcon } from '@phosphor-icons/react';
+import { CaretDownIcon, CheckCircleIcon, SignOutIcon, WarningIcon } from '@phosphor-icons/react';
 import { APPS } from '@/lib/apps';
+
+/** The same status as the dashboard card. Differs in shape too, not only in colour. */
+function OfflineStatus() {
+  const { readiness, snapshot } = useOfflineReady();
+  if (!snapshot) return null;
+
+  const label = readiness.ready ? 'Offline ready' : 'Not ready for offline';
+  return (
+    <span role="img" aria-label={label} title={label}>
+      {readiness.ready ? (
+        <CheckCircleIcon weight="fill" className="size-5 text-green-600 dark:text-green-500" />
+      ) : (
+        <WarningIcon weight="fill" className="size-5 text-amber-600 dark:text-amber-500" />
+      )}
+    </span>
+  );
+}
 
 export function GlobalNav() {
   const { user, claims, signOut } = useAuth();
@@ -77,6 +95,7 @@ export function GlobalNav() {
 
         <div className="h-4 w-px bg-border hidden md:block" />
 
+        <OfflineStatus />
       </div>
 
       <div className="flex items-center gap-2">

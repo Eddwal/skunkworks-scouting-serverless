@@ -121,6 +121,30 @@ describe("offline", () => {
     }
   })
 
+  it("get ready shows correct counts", async () => {
+    const status = (page: Page) => page.getByRole("region", { name: "Offline status" })
+    const navStatus = (page: Page, name: string) => page.getByRole("banner").getByRole("img", { name, exact: true })
+    const { page } = tablet
+    await page.goto("/dashboard?event=2026wasam")
+    await status(page).getByText("Schedule not downloaded").waitFor()
+    await navStatus(page, "Not ready for offline").waitFor()
+
+    await status(page).getByRole("button", { name: "Get ready for offline" }).click()
+    await status(page).getByText("58 matches").waitFor()
+    await status(page).getByText("Offline ready", { exact: true }).waitFor()
+    await navStatus(page, "Offline ready").waitFor()
+
+    // Match Scout was never opened online, so the schedule comes from this download.
+    await goOffline(tablet.context)
+    tablet = await tablet.restart({ offline: true })
+    await tablet.page.goto("/dashboard")
+    await status(tablet.page).getByText("58 matches").waitFor()
+    await status(tablet.page).getByText("Offline ready", { exact: true }).waitFor()
+    await tablet.page.goto("/match-scout")
+    await tablet.page.getByRole("main").getByRole("combobox").first().click()
+    await tablet.page.getByRole("option", { name: "Quals 3", exact: true }).waitFor()
+  })
+
   // Last: it replaces the build.
   it("update waits for tap", async () => {
     const { page } = tablet

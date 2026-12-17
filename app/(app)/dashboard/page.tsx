@@ -5,6 +5,7 @@ import { useEvent } from "@/hooks/use-event"
 import { useSearchParams } from "next/navigation"
 import Link from "next/link"
 import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
+import { OfflineReadyCard } from "@/components/pwa/offline-ready-card"
 import { APPS } from "@/lib/apps"
 import { getGameConfig, DEFAULT_YEAR } from "@/lib/games"
 import { Suspense } from "react"
@@ -55,6 +56,7 @@ function DashboardPageContent() {
              </div>
           </div>
 
+          <OfflineReadyCard />
 
           <div className="space-y-4">
             <h3 className="text-lg font-semibold tracking-tight">Apps</h3>
