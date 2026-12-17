@@ -155,7 +155,6 @@ Both endpoints optionally validate the `data` payload against year-specific Zod 
 You can define these in `lib/games/<year>/api.ts` (exported as `teamAppendSchema` and `matchAppendSchema`) to enforce what data external sources can append.
 
 ## Diagrams
-All diagrams are [Mermaid](https://mermaid.js.org/), so GitHub renders them and you can edit them as text.
 
 ### Overall Architecture
 ```mermaid
