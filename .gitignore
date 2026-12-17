@@ -53,3 +53,7 @@ graphify-out/.graphify_*
 public/sw.js
 public/sw.js.map
 public/swe-worker-*
+
+# UI QA routine output (screenshots, reports, seed manifest)
+/ui-qa-output/
+/agent-output/

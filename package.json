@@ -14,7 +14,12 @@
     "generate-year": "node scripts/generate-year.mjs",
     "seed-demo-event": "node scripts/add-demo-event.mjs",
     "test": "vitest run tests/unit",
-    "test:e2e": "vitest run --config vitest.e2e.config.ts"
+    "test:e2e": "vitest run --config vitest.e2e.config.ts",
+    "ui:stack": "node --env-file=scripts/ui-qa/emulators.env scripts/ui-qa/stack.mjs",
+    "ui:seed": "node --env-file=scripts/ui-qa/emulators.env scripts/ui-qa/seed.mjs",
+    "ui:bust-cache": "node --env-file=scripts/ui-qa/emulators.env scripts/ui-qa/stack.mjs --bust-cache",
+    "ui:run": "node --env-file=scripts/ui-qa/emulators.env scripts/ui-qa/run.mjs",
+    "ui:qa": "node --env-file=scripts/ui-qa/emulators.env scripts/ui-qa/run.mjs --seed"
   },
   "dependencies": {
     "@base-ui/react": "^1.6.0",
