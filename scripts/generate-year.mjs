@@ -22,7 +22,17 @@ async function generateYear() {
   }
 
   const baseDir = path.join(__dirname, '..', 'lib', 'games', year);
-  
+
+  // Never clobber an existing year: its files usually hold hand-written game logic.
+  try {
+    await fs.access(baseDir);
+    console.error(`lib/games/${year} already exists. Refusing to overwrite it.`);
+    console.error(`Delete or rename that folder first if you really want to regenerate ${year}.`);
+    process.exit(1);
+  } catch {
+    // Folder does not exist yet: safe to generate.
+  }
+
   try {
     await fs.mkdir(path.join(baseDir, 'pit-scout'), { recursive: true });
     await fs.mkdir(path.join(baseDir, 'match-scout'), { recursive: true });
