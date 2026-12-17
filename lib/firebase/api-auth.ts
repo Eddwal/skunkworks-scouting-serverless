@@ -7,7 +7,12 @@ export type AuthenticatedRouteHandler = (
   token: DecodedIdToken
 ) => Promise<NextResponse>;
 
-export function withAuth(handler: AuthenticatedRouteHandler) {
+export type WithAuthOptions = {
+  /** Reject callers whose token lacks the `admin` custom claim. */
+  requireAdmin?: boolean;
+};
+
+export function withAuth(handler: AuthenticatedRouteHandler, options: WithAuthOptions = {}) {
   return async (req: NextRequest) => {
     try {
       const authHeader = req.headers.get('Authorization');
@@ -26,6 +31,13 @@ export function withAuth(handler: AuthenticatedRouteHandler) {
         return NextResponse.json(
           { error: `Auth verification failed: ${err.message}` },
           { status: 401 }
+        );
+      }
+
+      if (options.requireAdmin && decodedToken.admin !== true) {
+        return NextResponse.json(
+          { error: 'Forbidden: Admin access required' },
+          { status: 403 }
         );
       }
 
