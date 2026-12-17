@@ -2,6 +2,7 @@
 import { defaultCache } from "@serwist/turbopack/worker";
 import type { RouteHandlerCallback, SerwistGlobalConfig } from "serwist";
 import { ExpirationPlugin, NetworkFirst, NetworkOnly, Serwist } from "serwist";
+import { isStorablePage, PAGE_CACHE, RSC_CACHE } from "@/lib/offline/page-cache";
 import { SHELL_PAGES } from "@/lib/offline/shell-pages";
 
 declare global {
@@ -25,7 +26,10 @@ function networkFirst(cacheName: string, fallback: () => Promise<Response | unde
   const strategy = new NetworkFirst({
     cacheName,
     networkTimeoutSeconds: NETWORK_TIMEOUT_SECONDS,
-    plugins: [new ExpirationPlugin({ maxEntries: 64, maxAgeSeconds: 7 * 24 * 60 * 60 })],
+    plugins: [
+      new ExpirationPlugin({ maxEntries: 64, maxAgeSeconds: 7 * 24 * 60 * 60 }),
+      { cacheWillUpdate: async ({ response }) => ((await isStorablePage(response)) ? response : null) },
+    ],
   });
   return async (options) => {
     const deadline = new Promise<undefined>((resolve) =>
@@ -59,12 +63,12 @@ const serwist: Serwist = new Serwist({
     },
     {
       matcher: ({ request, sameOrigin }) => sameOrigin && request.mode === "navigate",
-      handler: networkFirst("pages", () => serwist.matchPrecache("/~offline")),
+      handler: networkFirst(PAGE_CACHE, () => serwist.matchPrecache("/~offline")),
     },
     {
       // When this fails, Next falls back to a full page load, handled above.
       matcher: ({ request, sameOrigin }) => sameOrigin && request.headers.get("RSC") === "1",
-      handler: networkFirst("rsc", async () => undefined),
+      handler: networkFirst(RSC_CACHE, async () => undefined),
     },
     // Only the static-asset rules (they match by file extension). The others would
     // also cache API responses and Firebase's cross-origin traffic.

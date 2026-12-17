@@ -1,5 +1,7 @@
 import 'server-only';
 import { Suspense } from 'react';
+import { SignedOutPage } from '@/components/signed-out-page';
+import { getMember } from '@/lib/firebase/server-auth';
 import { getSeason, hasSeason } from '@/lib/games/seasons';
 import { OUR_TEAM } from '@/lib/scouting/links';
 import { coverageScale, hasCoverageRule } from '@/lib/scouting/coverage';
@@ -19,6 +21,8 @@ const TEAM_RE = /^\d{1,5}[A-Z]?$/;
 const parseTeams = (v: string | undefined) => (v ?? '').split(',').map((t) => t.trim().toUpperCase()).filter((t) => TEAM_RE.test(t)).slice(0, 3);
 
 export default async function MatchViewPage({ searchParams }: { searchParams: Promise<{ event?: string; match?: string; red?: string; blue?: string }> }) {
+  if (!(await getMember())) return <SignedOutPage />;
+
   const { event: eventId = '', match, red, blue } = await searchParams;
   if (!eventId) return <EmptyState title="Choose an event" className="m-4" />;
   const year = eventId.slice(0, 4);

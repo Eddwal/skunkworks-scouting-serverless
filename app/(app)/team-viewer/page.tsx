@@ -1,5 +1,7 @@
 import 'server-only';
 import { Suspense } from 'react';
+import { SignedOutPage } from '@/components/signed-out-page';
+import { getMember } from '@/lib/firebase/server-auth';
 import { getSeason, hasSeason } from '@/lib/games/seasons';
 import { crossCheck, pickRating } from '@/lib/scouting/external';
 import { ownRatings } from '@/lib/scouting/opr';
@@ -13,6 +15,8 @@ export const metadata = {
 };
 
 export default async function TeamPage({ searchParams }: { searchParams: Promise<{ event?: string; team?: string }> }) {
+  if (!(await getMember())) return <SignedOutPage />;
+
   const { event: eventId = '', team = '' } = await searchParams;
   if (!eventId) return <EmptyState title="Choose an event" className="m-4" />;
   const year = eventId.slice(0, 4);

@@ -2,7 +2,6 @@
 
 import { adminDb } from '@/lib/firebase/firebase-admin';
 import { verifyAdmin } from './rbac';
-import { revalidateTag } from 'next/cache';
 
 export interface ScoutData {
   id: string;
@@ -33,8 +32,7 @@ export async function createScout(name: string) {
     name: name.trim(),
     createdAt: new Date().toISOString(),
   });
-  
-  revalidateTag('scouts', 'max');
+
   return { success: true, id: newScoutRef.id };
 }
 
@@ -46,8 +44,7 @@ export async function deleteScout(id: string) {
   }
 
   await adminDb.collection('scouts').doc(id).delete();
-  
-  revalidateTag('scouts', 'max');
+
   return { success: true };
 }
 
@@ -74,7 +71,6 @@ export async function bulkCreateScouts(names: string[]) {
   });
 
   await batch.commit();
-  revalidateTag('scouts', 'max');
   return { success: true };
 }
 
@@ -93,6 +89,5 @@ export async function bulkDeleteScouts(ids: string[]) {
   });
 
   await batch.commit();
-  revalidateTag('scouts', 'max');
   return { success: true };
 }

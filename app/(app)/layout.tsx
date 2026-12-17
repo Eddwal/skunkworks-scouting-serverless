@@ -1,7 +1,6 @@
 import 'server-only';
 import { EventProvider, ScoutingEvent } from '@/hooks/use-event';
 import { ScoutsProvider } from '@/hooks/use-scouts';
-import { ScoutData } from '@/app/actions/scouts';
 import { OfflineReadyProvider } from '@/hooks/use-offline-ready';
 import { GlobalNav } from '@/components/global-nav';
 import { Suspense } from 'react';
@@ -9,6 +8,9 @@ import { adminDb } from '@/lib/firebase/firebase-admin';
 
 import { unstable_cache } from 'next/cache';
 
+// Built into every page, which anyone can fetch without signing in: only put public
+// data here. Event names and team numbers are on The Blue Alliance; the scout roster
+// is not, so ScoutsProvider reads it on the device.
 const getCachedEvents = unstable_cache(
   async () => {
     const eventsSnapshot = await adminDb.collection('events').orderBy('startDate', 'desc').get();
@@ -28,41 +30,21 @@ const getCachedEvents = unstable_cache(
   { tags: ['events'], revalidate: false }
 );
 
-const getCachedScouts = unstable_cache(
-  async () => {
-    const scoutsSnapshot = await adminDb.collection('scouts').orderBy('name', 'asc').get();
-    return scoutsSnapshot.docs.map(doc => ({
-      id: doc.id,
-      name: doc.data().name,
-      createdAt: doc.data().createdAt,
-    }));
-  },
-  ['all-scouts'],
-  { tags: ['scouts'], revalidate: false }
-);
-
 export default async function AppLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
   let initialEvents: ScoutingEvent[] = [];
-  let initialScouts: ScoutData[] = [];
   try {
     initialEvents = await getCachedEvents() as ScoutingEvent[];
   } catch (error) {
     console.error('Error fetching events on server:', error);
   }
-  
-  try {
-    initialScouts = await getCachedScouts() as ScoutData[];
-  } catch (error) {
-    console.error('Error fetching scouts on server:', error);
-  }
 
   return (
     <Suspense fallback={<div className="flex h-svh w-full items-center justify-center">Loading...</div>}>
-      <ScoutsProvider initialScouts={initialScouts}>
+      <ScoutsProvider>
         <EventProvider initialEvents={initialEvents}>
           <OfflineReadyProvider>
             <div className="flex min-h-svh flex-col bg-background">
