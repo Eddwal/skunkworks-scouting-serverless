@@ -155,14 +155,183 @@ Both endpoints optionally validate the `data` payload against year-specific Zod 
 You can define these in `lib/games/<year>/api.ts` (exported as `teamAppendSchema` and `matchAppendSchema`) to enforce what data external sources can append.
 
 ## Diagrams
-TODO: Make slightly higher quality...
-###
-<img width="451" height="292" alt="SkunkworksFirebaseScouting-Overall Architecture drawio" src="https://github.com/user-attachments/assets/79e06624-d56e-4a6d-8c6a-6e95ae1fd5c2" />
+All diagrams are [Mermaid](https://mermaid.js.org/), so GitHub renders them and you can edit them as text.
+
+### Overall Architecture
+```mermaid
+flowchart LR
+    subgraph Devices["Scouting tablets / phones"]
+        UI["Next.js client<br/>(React, PWA service worker)"]
+        LS[("localStorage<br/>saved QR codes,<br/>active scout & event")]
+        UI <--> LS
+    end
+
+    subgraph AppHosting["Firebase App Hosting (Next.js server)"]
+        RSC["Server Components<br/>cached with unstable_cache<br/>(tags: events, scouts, standings)"]
+        SA["Server Actions<br/>(upload, scouts, events, RBAC)"]
+        API["API routes<br/>/api/team-data/append<br/>/api/match-data/append"]
+    end
+
+    AUTH["Firebase Auth<br/>admin custom claim"]
+    FS[("Cloud Firestore<br/>events / matches / teams /<br/>scoutStats / scouts")]
+    ST[("Cloud Storage<br/>pit robot photos")]
+    TBA["The Blue Alliance API"]
+    EXT["External tools<br/>(e.g. OCR)"]
+
+    UI -- "sign in" --> AUTH
+    UI -- "page requests + ID token cookie" --> RSC
+    UI -- "calls" --> SA
+    UI -- "live reads (matches, teams)<br/>pit scouting writes" --> FS
+    UI -- "photo upload" --> ST
+    EXT -- "Bearer token (admin)" --> API
+    RSC -- "Admin SDK reads" --> FS
+    SA -- "Admin SDK writes" --> FS
+    SA -- "verify token / claims" --> AUTH
+    SA -- "import event" --> TBA
+    API -- "Admin SDK writes" --> FS
+```
+
+### Authentication & Permissions
+Accounts are **admin-created only** (self sign-up is disabled in Firebase Auth). Any signed-in account is a team member; admins also have the `admin` custom claim.
+
+```mermaid
+flowchart TD
+    REQ["Incoming request"] --> KIND{"Entry point"}
+
+    KIND -- "Page" --> AG["AuthGuard (client)<br/>redirects to /login if signed out"]
+    AG --> ADM_PAGE{"/manage-users?"}
+    ADM_PAGE -- "yes" --> AAG["AdminAuthGuard (server)<br/>verifyAdmin()"]
+    ADM_PAGE -- "no" --> PAGE["Render page"]
+
+    KIND -- "Server Action" --> ACT{"Which action?"}
+    ACT -- "upload match, leaderboard,<br/>revalidate dashboards" --> MEMBER["Verify ID token<br/>(requireSignedIn / verifyIdToken)"]
+    ACT -- "users, scouts roster,<br/>import / delete event, TBA" --> ADMIN["verifyAdmin() or<br/>token.admin == true"]
+
+    KIND -- "API route" --> WA["withAuth({ requireAdmin: true })<br/>401 no/invalid token, 403 not admin"]
+
+    KIND -- "Direct Firestore / Storage<br/>(client SDK)" --> RULES["Security rules<br/>read: signed in<br/>write: pit fields on team docs,<br/>pit photos (images under 10 MB)"]
+```
+
+| Capability | Anonymous | Member | Admin |
+|---|:---:|:---:|:---:|
+| View dashboards, schedule, standings | | ✅ | ✅ |
+| Submit match / pit scouting | | ✅ | ✅ |
+| Write analytics, matches, events, roster directly | | | (server only) |
+| Manage users and scout roster | | | ✅ |
+| Import / delete events from TBA | | | ✅ |
+| External append API | | | ✅ |
+
+### Event Setup (TBA Import)
+```mermaid
+sequenceDiagram
+    actor Admin
+    participant UI as Schedule page
+    participant SA as importTbaEvent (Server Action)
+    participant TBA as The Blue Alliance
+    participant FS as Firestore
+
+    Admin->>UI: Enter event key (e.g. 2026wasam)
+    UI->>SA: importTbaEvent(eventKey, idToken)
+    SA->>SA: Verify token has admin claim
+    SA->>TBA: GET event, matches, teams
+    TBA-->>SA: Event, schedule, team list
+    SA->>FS: Batch write events/{eventId}<br/>matches/{matchKey} (red/blue teams, time)<br/>teams/{teamNumber}
+    SA->>SA: revalidateTag('events'), revalidatePath
+    SA-->>UI: Done. Event appears in the nav picker
+```
 
 ### Pit Scout
-<img width="765" height="293" alt="SkunkworksFirebaseScouting-Pit Scout Flow drawio" src="https://github.com/user-attachments/assets/bd2e3160-01ac-4822-ab50-768ddbdb99ed" />
+```mermaid
+sequenceDiagram
+    actor Scout
+    participant Form as Pit Scout form
+    participant ST as Cloud Storage
+    participant FS as Firestore
+    participant SA as revalidateDashboards
+    participant Cache as Next.js cache
+
+    Scout->>Form: Pick team from the event's list
+    Scout->>Form: Robot specs + capabilities<br/>(Zod: base pit schema + year schema)
+    Scout->>Form: Take photo (compressed to ~1 MB)
+    Form->>ST: Upload events/{eventId}/pitScout/{team}.{ext}
+    ST-->>Form: Download URL
+    Form->>FS: setDoc(teams/{team}, pit fields, merge)<br/>rules allow pit fields only
+    Form->>SA: revalidateDashboards() (signed in)
+    SA->>Cache: Expire team-viewer, standings,<br/>pre-match pages
+```
 
 ### Match Scout
-<img width="1084" height="291" alt="SkunkworksFirebaseScouting-Match Scout Flow drawio (1)" src="https://github.com/user-attachments/assets/94a8bb81-771c-482c-ab40-d38c8a54ca77" />
+Scouts can submit straight to the database, or save a QR code when offline and upload it later (from the same device, or by scanning it on another device). Uploads are **idempotent**: the same team and match is only ever counted once.
 
+```mermaid
+sequenceDiagram
+    actor Scout
+    participant Form as Match Scout form
+    participant LS as localStorage
+    participant SA as uploadMatchScoutData
+    participant FS as Firestore
+    participant Game as lib/games/{year}
+    participant Cache as Next.js cache
 
+    Scout->>Form: Pick match, then team (or substitute)
+    Scout->>Form: Auto, teleop, endgame<br/>(Zod: base match schema + year schema)
+    alt Online
+        Form->>SA: Submit to database (data, idToken)
+    else Offline
+        Form->>LS: Save to QR code
+        Note over Form,LS: Later: "Upload All" from saved codes,<br/>or scan the QR on another device
+        LS->>SA: Upload (data, idToken)
+    end
+    SA->>SA: Verify ID token
+    SA->>FS: Read scouts/{scoutId} (roster name)
+    rect rgba(127,127,127,0.12)
+    Note over SA,FS: Firestore transaction
+    SA->>FS: Read matches/{matchKey} and teams/{team}
+    alt Team already in this match doc
+        SA-->>Form: { duplicate: true }. Nothing written
+    else New report
+        SA->>FS: Merge raw report into matches/{matchKey}.{team}
+        SA->>SA: Base analytics (matchCount, fouls, uptime, notes)
+        SA->>Game: processAnalytics() + calculateMatchPoints()
+        Game-->>SA: Year-specific totals, averages, matchHistory
+        SA->>FS: teams/{team}.analytics
+        SA->>FS: scoutStats/{scoutId} += 1 (roster scouts only)
+    end
+    end
+    SA->>Cache: Expire dashboards + scoutStats-{eventId}
+```
+
+### Viewing Data (Dashboards & Caching)
+```mermaid
+flowchart LR
+    FS[("Firestore")]
+
+    subgraph Server["Next.js server (cached)"]
+        L["App layout<br/>events + scouts<br/>tags: events, scouts"]
+        TV["Team Viewer<br/>teams of event<br/>tag: events"]
+        SD["Standings<br/>calculateStandings()<br/>tags: events, standings"]
+        LB["Scout leaderboard<br/>tag: scoutStats-{eventId}"]
+    end
+
+    subgraph Client["Browser (live listeners)"]
+        SCH["Schedule<br/>matches ordered by time"]
+        PM["Pre-Match Dashboard<br/>matches + teams"]
+        MS["Match Scout<br/>match picker"]
+    end
+
+    FS -- "Admin SDK" --> L & TV & SD & LB
+    FS -- "onSnapshot (rules: signed in)" --> SCH & PM & MS
+    W["Writes: match upload, pit scout,<br/>event import, roster changes"] -. "revalidateTag / revalidatePath" .-> Server
+```
+
+Server-rendered pages are cached until a write expires their tag, so the tablets don't hit Firestore on every view. Pages that need live data subscribe from the browser instead.
+
+### Adding a Game Year
+```mermaid
+flowchart LR
+    CMD["npm run generate-year 2027 'Game Name'"] --> CHK{"lib/games/2027<br/>exists?"}
+    CHK -- "yes" --> STOP["Exit 1. Existing year<br/>is never overwritten"]
+    CHK -- "no" --> GEN["Scaffold schemas, forms,<br/>analytics, standings, viewer,<br/>pre-match, api.ts"]
+    GEN --> REG["Register in GAME_CONFIGS<br/>(lib/games/index.ts)"]
+    REG --> IMPL["You implement:<br/>schemas → forms → processAnalytics<br/>→ team viewer → standings"]
+```
