@@ -48,3 +48,8 @@ graphify-out/cost.json
 graphify-out/.graphify_*
 !graphify-out/.graphify_build.json
 !graphify-out/.graphify_labels.json
+
+# serwist (legacy generated worker output)
+public/sw.js
+public/sw.js.map
+public/swe-worker-*
