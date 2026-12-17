@@ -47,6 +47,7 @@ export function SavedQRCodes() {
     
     setIsUploading(true);
     let successCount = 0;
+    let duplicateCount = 0;
     let currentCodes = [...savedCodes];
     
     try {
@@ -54,11 +55,15 @@ export function SavedQRCodes() {
         try {
           const data = JSON.parse(code.data);
           const token = user ? await user.getIdToken() : undefined;
-          await uploadMatchScoutData(data, token);
-          // Remove from list after successful upload
+          const result = await uploadMatchScoutData(data, token);
+          // Remove from list after successful upload (an already-uploaded match is done too)
           currentCodes = currentCodes.filter(c => c.id !== code.id);
           localStorage.setItem('matchScoutQRCodes', JSON.stringify(currentCodes));
-          successCount++;
+          if (result.duplicate) {
+            duplicateCount++;
+          } else {
+            successCount++;
+          }
         } catch (err: any) {
           toast.error(`Failed to upload match ${code.matchKey}: ${err.message}`);
         }
@@ -68,6 +73,10 @@ export function SavedQRCodes() {
       
       if (successCount > 0) {
         toast.success(`Successfully uploaded ${successCount} matches`);
+      }
+
+      if (duplicateCount > 0) {
+        toast.info(`${duplicateCount} saved ${duplicateCount === 1 ? 'match was' : 'matches were'} already uploaded and ${duplicateCount === 1 ? 'was' : 'were'} skipped`);
       }
       
       if (currentCodes.length === 0) {

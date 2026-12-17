@@ -24,8 +24,12 @@ export function ScanQR() {
       }
       
       const token = user ? await user.getIdToken() : undefined;
-      await uploadMatchScoutData(data, token);
-      toast.success(`Successfully uploaded match ${data.matchSetup.matchKey} for team ${data.teamId}`);
+      const result = await uploadMatchScoutData(data, token);
+      if (result.duplicate) {
+        toast.info(`Match ${data.matchSetup.matchKey} for team ${data.teamId} was already uploaded, so nothing was changed.`);
+      } else {
+        toast.success(`Successfully uploaded match ${data.matchSetup.matchKey} for team ${data.teamId}`);
+      }
       setOpen(false);
     } catch (err: any) {
       toast.error(`Error uploading data: ${err.message}`);

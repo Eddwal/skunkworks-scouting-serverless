@@ -6,7 +6,17 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { getGameConfig } from '@/lib/games';
 import { MatchData } from '@/lib/firebase/converters';
 
-export async function uploadMatchScoutData(data: MatchData, clientToken?: string) {
+export type UploadMatchResult = { duplicate: boolean };
+
+/**
+ * Saves one match scouting report and folds it into the team's analytics.
+ *
+ * Idempotent per (event, match, team): if a report for this team already
+ * exists in the match document, nothing is written and `duplicate: true` is
+ * returned. This stops re-uploads (Submit + QR, rescans, retries after a
+ * timeout) from double-counting analytics and scout stats.
+ */
+export async function uploadMatchScoutData(data: MatchData, clientToken?: string): Promise<UploadMatchResult> {
   if (!clientToken) {
     throw new Error("Unauthorized: Missing auth token");
   }
@@ -32,9 +42,18 @@ export async function uploadMatchScoutData(data: MatchData, clientToken?: string
   const fullMatchDocRef = adminDb.collection('events').doc(eventId).collection('matches').doc(matchKey);
   const teamDocRef = adminDb.collection('events').doc(eventId).collection('teams').doc(dbTeamId);
   
-  await adminDb.runTransaction(async (transaction) => {
+  const duplicate = await adminDb.runTransaction(async (transaction) => {
     // Reads must happen before writes
-    const teamDoc = await transaction.get(teamDocRef);
+    const [matchDoc, teamDoc] = await Promise.all([
+      transaction.get(fullMatchDocRef),
+      transaction.get(teamDocRef),
+    ]);
+
+    if (matchDoc.data()?.[dbTeamId]) {
+      // This team's report for this match is already counted.
+      return true;
+    }
+
     const currentData = teamDoc.data() || {};
     
     // Write the individual match log to the aggregated match document
@@ -116,7 +135,13 @@ export async function uploadMatchScoutData(data: MatchData, clientToken?: string
         updatedAt: new Date().toISOString()
       }, { merge: true });
     }
+
+    return false;
   });
+
+  if (duplicate) {
+    return { duplicate: true };
+  }
   
   // Trigger cache invalidation for the Team Viewer and Standings dashboard
   try {
@@ -127,4 +152,6 @@ export async function uploadMatchScoutData(data: MatchData, clientToken?: string
   } catch (error) {
     console.error('Failed to trigger revalidation:', error);
   }
+
+  return { duplicate: false };
 }
