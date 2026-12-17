@@ -2,6 +2,7 @@ import 'server-only';
 import { EventProvider, ScoutingEvent } from '@/hooks/use-event';
 import { ScoutsProvider } from '@/hooks/use-scouts';
 import { ScoutData } from '@/app/actions/scouts';
+import { OfflineReadyProvider } from '@/hooks/use-offline-ready';
 import { GlobalNav } from '@/components/global-nav';
 import { Suspense } from 'react';
 import { adminDb } from '@/lib/firebase/firebase-admin';
@@ -63,12 +64,14 @@ export default async function AppLayout({
     <Suspense fallback={<div className="flex h-svh w-full items-center justify-center">Loading...</div>}>
       <ScoutsProvider initialScouts={initialScouts}>
         <EventProvider initialEvents={initialEvents}>
-          <div className="flex min-h-svh flex-col bg-background">
-            <GlobalNav />
-            <main className="flex-1 flex flex-col">
-              {children}
-            </main>
-          </div>
+          <OfflineReadyProvider>
+            <div className="flex min-h-svh flex-col bg-background">
+              <GlobalNav />
+              <main className="flex-1 flex flex-col">
+                {children}
+              </main>
+            </div>
+          </OfflineReadyProvider>
         </EventProvider>
       </ScoutsProvider>
     </Suspense>

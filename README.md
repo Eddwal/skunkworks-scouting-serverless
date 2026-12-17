@@ -7,6 +7,18 @@ Test User Password: test123
 
 Admin Test User Username: admin@test.com
 Admin Test User Password: test1234
+
+## Preparing tablets for a competition
+Tablets can scout with no internet, but each one has to download the event first. Do this on Wi-Fi that really works (pits, hotel, school):
+
+1. **Open the app in Chrome and install it**: menu → *Add to Home screen*. Use the same web address on every tablet, because everything stored belongs to that address.
+2. **Open it from the home screen and sign in.** The first sign-in needs internet.
+3. **Pick the event** in the top bar.
+4. **Tap "Get ready for offline"** on the Dashboard, and wait for the green **Offline ready**. If it lists a problem, it also says what to do. If it says *New version available*, tap **Update** first.
+5. **Test it**: turn on airplane mode, close the app, and open Match Scout from the home screen. The event, scouts and matches should all be there.
+
+The icon in the top bar shows the same status on every page. Tap **Get ready for offline** again whenever the schedule changes, for example when playoff matches are added.
+
 ## Adding a New Game Year
 Run the following command:
 
