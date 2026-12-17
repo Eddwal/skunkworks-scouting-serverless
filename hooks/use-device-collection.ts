@@ -6,7 +6,7 @@ import { useAuth } from '@/hooks/use-auth';
 
 /**
  * Follows a Firestore query, which the on-device cache answers when offline.
- * Returns the server-rendered `initial` list until then.
+ * Returns `initial` until then: the server-rendered list, if there is one.
  *
  * `query` and `toItem` must be stable: define them outside the component.
  */

@@ -4,6 +4,8 @@ import { headers } from 'next/headers';
 import { revalidatePath, revalidateTag } from 'next/cache';
 import { adminAuth } from '@/lib/firebase/firebase-admin';
 import { getFirestore } from 'firebase-admin/firestore';
+import { refreshExternal } from '@/lib/scouting/server/external';
+import { externalTag } from '@/lib/scouting/external-tag';
 
 const TBA_BASE_URL = 'https://www.thebluealliance.com/api/v3';
 
@@ -30,7 +32,8 @@ export async function importTbaEvent(eventKey: string, clientToken?: string) {
 
   const [eventRes, matchesRes, teamsRes] = await Promise.all([
     fetch(`${TBA_BASE_URL}/event/${eventKey}/simple`, fetchOpts),
-    fetch(`${TBA_BASE_URL}/event/${eventKey}/matches/simple`, fetchOpts),
+    // Full matches (not /simple): the scores and score_breakdown are the only ground truth every season has.
+    fetch(`${TBA_BASE_URL}/event/${eventKey}/matches`, fetchOpts),
     fetch(`${TBA_BASE_URL}/event/${eventKey}/teams/simple`, fetchOpts)
   ]);
 
@@ -86,6 +89,7 @@ export async function importTbaEvent(eventKey: string, clientToken?: string) {
       time: match.time, // Unix timestamp
       redTeams: match.alliances.red.team_keys.map((t: string) => t.replace('frc', '')),
       blueTeams: match.alliances.blue.team_keys.map((t: string) => t.replace('frc', '')),
+      result: tbaResult(match),
     }, { merge: true });
   });
 
@@ -104,10 +108,29 @@ export async function importTbaEvent(eventKey: string, clientToken?: string) {
   try {
     await batch.commit();
     revalidateTag('events', 'max');
+    revalidateTag(`schedule-${eventKey}`, 'max');
     revalidatePath('/', 'layout');
   } catch (err: any) {
     throw new Error(`Firestore commit failed: ${err.message}. Are you running the Firebase Emulator?`);
   }
 
-  return { success: true, message: `Imported ${eventData.name} and ${matchesData.length} matches.` };
+  // Outside ratings for the cross-check; never fails the import.
+  const external = await refreshExternal(db, eventKey);
+  revalidateTag(externalTag(eventKey), 'max');
+
+  const played = matchesData.filter((m: any) => tbaResult(m)).length;
+  return { success: true, message: `Imported ${eventData.name}: ${matchesData.length} matches, ${played} with results. ${external}.` };
+}
+
+/** The official result of a played match, or null until TBA has scores (-1 means unplayed). */
+function tbaResult(match: any) {
+  const red = match.alliances?.red?.score;
+  const blue = match.alliances?.blue?.score;
+  if (typeof red !== 'number' || typeof blue !== 'number' || red < 0 || blue < 0) return null;
+  return {
+    red: { score: red, breakdown: match.score_breakdown?.red ?? null },
+    blue: { score: blue, breakdown: match.score_breakdown?.blue ?? null },
+    winner: match.winning_alliance === 'red' || match.winning_alliance === 'blue' ? match.winning_alliance : '',
+    actualTime: typeof match.actual_time === 'number' ? match.actual_time : null,
+  };
 }

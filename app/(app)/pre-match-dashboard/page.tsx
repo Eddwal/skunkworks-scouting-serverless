@@ -1,207 +1,82 @@
-"use client"
+import 'server-only';
+import { Suspense } from 'react';
+import { SignedOutPage } from '@/components/signed-out-page';
+import { getMember } from '@/lib/firebase/server-auth';
+import { getSeason, hasSeason } from '@/lib/games/seasons';
+import { OUR_TEAM } from '@/lib/scouting/links';
+import { coverageScale, hasCoverageRule } from '@/lib/scouting/coverage';
+import { calibrate, predictMatch } from '@/lib/scouting/predict';
+import { nextMatch, nonFoulScore } from '@/lib/scouting/schedule';
+import { getEventSummaries, getSchedule, getTeamInfo } from '@/lib/scouting/server/read';
+import { rankAll, watchFor } from '@/lib/scouting/view';
+import { EmptyState } from '@/components/scouting/page-parts';
+import { MatchViewClient } from './match-view-client';
 
-import { useState, useEffect } from "react"
-import { useEvent } from "@/hooks/use-event"
-import { db } from "@/lib/firebase/firebase-client"
-import { collection, onSnapshot, query, orderBy } from "firebase/firestore"
-import { getTeamDataConverter, TeamData } from "@/lib/firebase/converters"
-import { getGameConfig } from "@/lib/games"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { BaseTeamCard } from "@/components/pre-match/base-team-card"
-import { AllianceRadarChart } from "@/components/pre-match/alliance-radar-chart"
-import { MatchSelect } from "@/components/ui/match-select"
-import { formatMatchName } from "@/lib/utils"
+export const metadata = {
+  title: 'Match View',
+  description: 'The six robots in a match: prediction, reliability, start zones and what to watch for',
+};
 
-// Match interface matching the one in schedule page
-interface Match {
-  id: string
-  matchKey: string
-  compLevel: string
-  matchNumber: number
-  setNumber: number
-  time: number
-  redTeams: string[]
-  blueTeams: string[]
-}
+const TEAM_RE = /^\d{1,5}[A-Z]?$/;
+const parseTeams = (v: string | undefined) => (v ?? '').split(',').map((t) => t.trim().toUpperCase()).filter((t) => TEAM_RE.test(t)).slice(0, 3);
 
+export default async function MatchViewPage({ searchParams }: { searchParams: Promise<{ event?: string; match?: string; red?: string; blue?: string }> }) {
+  if (!(await getMember())) return <SignedOutPage />;
 
-export default function PreMatchDashboard() {
-  const { activeEvent } = useEvent()
-  const activeEventId = activeEvent?.id || ""
+  const { event: eventId = '', match, red, blue } = await searchParams;
+  if (!eventId) return <EmptyState title="Choose an event" className="m-4" />;
+  const year = eventId.slice(0, 4);
+  if (!hasSeason(year)) return <EmptyState title={`No season file for ${year}`} className="m-4">Add lib/games/{year}/season.ts.</EmptyState>;
+  const season = getSeason(year);
 
-  const [matches, setMatches] = useState<Match[]>([])
-  const [teamsData, setTeamsData] = useState<Record<string, TeamData>>({})
-  
-  const [selectedMatchId, setSelectedMatchId] = useState<string>("")
-  
-  // Local state for the 6 currently selected teams (in case user overrides them)
-  const [currentRedTeams, setCurrentRedTeams] = useState<string[]>(['', '', ''])
-  const [currentBlueTeams, setCurrentBlueTeams] = useState<string[]>(['', '', ''])
+  const [summaries, schedule, info] = await Promise.all([getEventSummaries(eventId), getSchedule(eventId), getTeamInfo(eventId)]);
 
-  const handleMatchSelect = (match: Match | undefined) => {
-    if (!match) return
-    setSelectedMatchId(match.id)
-    setCurrentRedTeams([...(match.redTeams || []), '', '', ''].slice(0, 3))
-    setCurrentBlueTeams([...(match.blueTeams || []), '', '', ''].slice(0, 3))
-  }
+  // Opens on the next match to be played; any match (or any six robots) can be picked.
+  const selected = schedule.find((m) => m.matchKey === match) ?? nextMatch(schedule) ?? schedule.at(-1) ?? null;
+  const customRed = parseTeams(red);
+  const customBlue = parseTeams(blue);
+  const custom = customRed.length === 3 || customBlue.length === 3;
+  const redTeams = customRed.length === 3 ? customRed : (selected?.red ?? []);
+  const blueTeams = customBlue.length === 3 ? customBlue : (selected?.blue ?? []);
+  const six = [...redTeams, ...blueTeams];
 
-  useEffect(() => {
-    if (!activeEventId) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setMatches([])
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setTeamsData({})
-      return
-    }
-
-    // Fetch matches
-    const matchesRef = collection(db, "events", activeEventId, "matches")
-    const qMatches = query(matchesRef, orderBy("time", "asc"))
-
-    const unsubMatches = onSnapshot(qMatches, (snapshot) => {
-      const fetchedMatches = snapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data()
-      })) as Match[]
-      setMatches(fetchedMatches)
-    })
-
-    // Fetch teams
-    const gameConfig = getGameConfig(activeEventId ? activeEventId.substring(0, 4) : undefined)
-    const teamsRef = collection(db, "events", activeEventId, "teams").withConverter(getTeamDataConverter(gameConfig))
-    
-    const unsubTeams = onSnapshot(teamsRef, (snapshot) => {
-      const newTeamsData: Record<string, TeamData> = {}
-      snapshot.forEach(doc => {
-        const rawId = doc.id
-        newTeamsData[rawId] = { id: doc.id, ...doc.data() } as TeamData & { id: string }
-      })
-      setTeamsData(newTeamsData)
-    })
-
-    return () => {
-      unsubMatches()
-      unsubTeams()
-    }
-  }, [activeEventId])
-
-  useEffect(() => {
-    if (!selectedMatchId && matches.length > 0) {
-      handleMatchSelect(matches[0])
-    } else if (selectedMatchId) {
-      const currentMatch = matches.find(m => m.id === selectedMatchId)
-      if (currentMatch && currentRedTeams[0] === '' && currentBlueTeams[0] === '') {
-         handleMatchSelect(currentMatch)
-      }
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [matches])
-
-  const year = activeEventId ? activeEventId.substring(0, 4) : undefined
-  const gameConfig = getGameConfig(year)
+  const calibration = calibrate(season, schedule, summaries);
+  const prediction = redTeams.length > 0 && blueTeams.length > 0 ? predictMatch(season, redTeams, blueTeams, summaries, { calibration }) : null;
+  const ranks = rankAll(summaries, season);
+  const pointsRanks = Object.fromEntries(six.map((t) => [t, ranks.points?.[t] ?? null]));
 
   return (
-    <div className="flex min-h-svh flex-col bg-background p-4 md:p-6 lg:p-8">
-      <div className="mx-auto w-full max-w-[100rem] space-y-6">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight">Pre-Match Dashboard</h1>
-            <p className="text-sm text-muted-foreground">Strategize and compare alliance capabilities.</p>
-          </div>
-          {activeEventId && matches.length > 0 && (
-            <div className="w-full md:w-auto shrink-0 ml-auto flex justify-end">
-              <MatchSelect 
-                className="w-full md:w-[300px]"
-                matches={matches as any} 
-                value={selectedMatchId} 
-                onValueChange={(val) => {
-                  const m = matches.find(x => x.id === val)
-                  handleMatchSelect(m)
-                }}
-                valueKey="id"
-              />
-            </div>
-          )}
-        </div>
-
-        {activeEventId ? (
-          <div className="space-y-6">
-            {selectedMatchId ? (
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                {/* Red Alliance */}
-                <div className="space-y-4">
-                  <h2 className="text-xl font-bold text-red-600 flex items-center gap-2">
-                    <div className="w-4 h-4 rounded-full bg-red-600" />
-                    Red Alliance
-                  </h2>
-                  <div className="flex flex-col gap-4">
-                    {currentRedTeams.map((teamNum, idx) => (
-                      <BaseTeamCard
-                        key={`red-${idx}`}
-                        teamNum={teamNum}
-                        teamData={teamsData[teamNum]}
-                        allTeams={teamsData}
-                        alliance="red"
-                        gameConfig={gameConfig}
-                        onTeamChange={(newTeam) => {
-                          const newTeams = [...currentRedTeams]
-                          newTeams[idx] = newTeam === 'empty' ? '' : newTeam
-                          setCurrentRedTeams(newTeams)
-                        }}
-                      />
-                    ))}
-                  </div>
-                  <AllianceRadarChart 
-                    alliance="red" 
-                    teams={currentRedTeams} 
-                    teamsData={teamsData} 
-                    gameConfig={gameConfig}
-                  />
-                </div>
-
-                {/* Blue Alliance */}
-                <div className="space-y-4">
-                  <h2 className="text-xl font-bold text-blue-600 flex items-center gap-2">
-                    <div className="w-4 h-4 rounded-full bg-blue-600" />
-                    Blue Alliance
-                  </h2>
-                  <div className="flex flex-col gap-4">
-                    {currentBlueTeams.map((teamNum, idx) => (
-                      <BaseTeamCard
-                        key={`blue-${idx}`}
-                        teamNum={teamNum}
-                        teamData={teamsData[teamNum]}
-                        allTeams={teamsData}
-                        alliance="blue"
-                        gameConfig={gameConfig}
-                        onTeamChange={(newTeam) => {
-                          const newTeams = [...currentBlueTeams]
-                          newTeams[idx] = newTeam === 'empty' ? '' : newTeam
-                          setCurrentBlueTeams(newTeams)
-                        }}
-                      />
-                    ))}
-                  </div>
-                  <AllianceRadarChart 
-                    alliance="blue" 
-                    teams={currentBlueTeams} 
-                    teamsData={teamsData}
-                    gameConfig={gameConfig} 
-                  />
-                </div>
-              </div>
-            ) : (
-              <div className="p-8 text-center text-muted-foreground border border-dashed rounded-xl">
-                Please select a match to view.
-              </div>
-            )}
-          </div>
-        ) : (
-          <div className="p-8 text-center text-muted-foreground border border-dashed rounded-xl">
-            Please select an active event to view the pre-match dashboard.
-          </div>
-        )}
-      </div>
+    <div className="mx-auto max-w-7xl p-3 sm:p-4">
+      <Suspense fallback={<div className="p-4">Loading match…</div>}>
+        <MatchViewClient
+          year={year}
+          eventId={eventId}
+          matches={schedule.map((m) => ({ matchKey: m.matchKey, label: m.label, red: m.red, blue: m.blue, played: m.result !== null }))}
+          result={
+            selected?.result && !custom
+              ? {
+                  red: selected.result.red.score,
+                  blue: selected.result.blue.score,
+                  redNoFoul: nonFoulScore(season, selected.result.red),
+                  blueNoFoul: nonFoulScore(season, selected.result.blue),
+                  winner: selected.result.winner,
+                }
+              : null
+          }
+          selectedKey={selected?.matchKey ?? null}
+          ourNextKey={nextMatch(schedule, { team: OUR_TEAM })?.matchKey ?? null}
+          red={redTeams}
+          blue={blueTeams}
+          custom={custom}
+          prediction={prediction}
+          summaries={summaries.filter((s) => six.includes(s.team))}
+          pointsRanks={pointsRanks}
+          watch={watchFor(season, six, summaries)}
+          coverageScale={hasCoverageRule(season) ? coverageScale(season, summaries) : null}
+          info={Object.fromEntries(Object.entries(info).filter(([t]) => six.includes(t)))}
+          teams={[...new Set([...Object.keys(info), ...summaries.map((s) => s.team)])].sort((a, b) => Number(a) - Number(b) || a.localeCompare(b))}
+        />
+      </Suspense>
     </div>
-  )
+  );
 }

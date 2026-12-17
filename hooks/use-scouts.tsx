@@ -14,6 +14,9 @@ const toScout = (id: string, data: DocumentData): ScoutData => ({
   createdAt: data.createdAt,
 });
 
+/** Students' names stay out of the server-rendered pages, so the list starts empty. */
+const NO_SCOUTS: ScoutData[] = [];
+
 interface ScoutsContextType {
   scouts: ScoutData[];
   activeScout: ScoutData | null;
@@ -26,14 +29,8 @@ const ScoutsContext = createContext<ScoutsContextType>({
   setActiveScout: () => {},
 });
 
-export function ScoutsProvider({ 
-  children,
-  initialScouts = []
-}: { 
-  children: React.ReactNode;
-  initialScouts?: ScoutData[];
-}) {
-  const { items: scouts } = useDeviceCollection(scoutsQuery, toScout, initialScouts);
+export function ScoutsProvider({ children }: { children: React.ReactNode }) {
+  const { items: scouts } = useDeviceCollection(scoutsQuery, toScout, NO_SCOUTS);
   const [activeScoutId, setActiveScoutId] = useState<string | null>(null);
 
   // Sync state on load

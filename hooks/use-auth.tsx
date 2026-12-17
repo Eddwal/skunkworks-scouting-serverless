@@ -1,12 +1,18 @@
 'use client';
 
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { User } from 'firebase/auth';
 import {
   onIdTokenChanged,
   signOut as firebaseSignOut,
   signInWithGoogle as firebaseSignInWithGoogle,
 } from '@/lib/firebase/auth';
+import { clearStoredPages } from '@/lib/offline/page-cache';
+
+/** The cookie lib/firebase/server-auth.ts reads. */
+const setTokenCookie = (token: string) => {
+  document.cookie = `firebaseAuthToken=${token}; path=/; max-age=${60 * 60 * 24 * 7}; SameSite=Lax`;
+};
 
 interface AuthContextType {
   user: User | null;
@@ -14,6 +20,11 @@ interface AuthContextType {
   claims: Record<string, any>;
   signInWithGoogle: typeof firebaseSignInWithGoogle;
   signOut: typeof firebaseSignOut;
+  /**
+   * Gets a new ID token and hands it to the server, so the next request counts as
+   * signed in. Rejects without internet; the user then stays signed in here.
+   */
+  renewSignIn: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType>({
@@ -22,6 +33,7 @@ const AuthContext = createContext<AuthContextType>({
   claims: {},
   signInWithGoogle: firebaseSignInWithGoogle,
   signOut: firebaseSignOut,
+  renewSignIn: async () => {},
 });
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -37,13 +49,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           const idTokenResult = await currentUser.getIdTokenResult();
           setClaims(idTokenResult.claims);
           // Set cookie as fallback for Service Worker race conditions or when offline
-          document.cookie = `firebaseAuthToken=${idTokenResult.token}; path=/; max-age=${60 * 60 * 24 * 7}; SameSite=Lax`;
+          setTokenCookie(idTokenResult.token);
         } catch (error) {
           console.warn("Could not fetch claims (likely offline). Keeping existing state.", error);
           // Don't clear claims/cookie here so the user stays logged in while offline.
         }
       } else {
         document.cookie = `firebaseAuthToken=; path=/; max-age=0`;
+        // They hold scouting data. After the cookie, so later requests can't store more.
+        clearStoredPages().catch((error) => console.warn('Could not remove the stored pages:', error));
         setClaims({});
       }
       setLoading(false);
@@ -51,6 +65,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     return () => unsubscribe();
   }, []);
+
+  const renewSignIn = useCallback(async () => {
+    if (user) setTokenCookie(await user.getIdToken(true));
+  }, [user]);
 
   return (
     <AuthContext.Provider
@@ -60,6 +78,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         claims,
         signInWithGoogle: firebaseSignInWithGoogle,
         signOut: firebaseSignOut,
+        renewSignIn,
       }}
     >
       {children}
