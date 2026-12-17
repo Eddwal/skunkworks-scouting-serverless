@@ -160,9 +160,13 @@ function MatchScoutFormContent() {
       
       const { uploadMatchScoutData } = await import('@/app/actions/upload-action');
       const token = user ? await user.getIdToken() : undefined;
-      await uploadMatchScoutData(uploadData, token);
-      
-      toast.success("Match scouting data saved successfully!");
+      const result = await uploadMatchScoutData(uploadData, token);
+
+      if (result.duplicate) {
+        toast.info("This team's data for this match was already submitted, so nothing was changed.");
+      } else {
+        toast.success("Match scouting data saved successfully!");
+      }
       handleResetForm();
     } catch (err: any) {
       toast.error(`Error saving data: ${err.message}`);
