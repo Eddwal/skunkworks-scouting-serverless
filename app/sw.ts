@@ -1,7 +1,8 @@
 /// <reference lib="webworker" />
-import { defaultCache } from "@serwist/next/worker";
-import type { SerwistGlobalConfig } from "serwist";
-import { Serwist, NetworkFirst, ExpirationPlugin } from "serwist";
+import { defaultCache } from "@serwist/turbopack/worker";
+import type { RouteHandlerCallback, SerwistGlobalConfig } from "serwist";
+import { ExpirationPlugin, NetworkFirst, NetworkOnly, Serwist } from "serwist";
+import { SHELL_PAGES } from "@/lib/offline/shell-pages";
 
 declare global {
   interface WorkerGlobalScope extends SerwistGlobalConfig {
@@ -11,27 +12,63 @@ declare global {
 
 declare const self: ServiceWorkerGlobalScope;
 
-const serwist = new Serwist({
+const NETWORK_TIMEOUT_SECONDS = 3;
+
+/**
+ * Network first, then the cached copy, then `fallback`.
+ *
+ * NetworkFirst's own timeout only applies when there is a cached copy. Without
+ * one it keeps waiting for the network, which never answers on venue Wi-Fi that
+ * connects but has no internet. The extra deadline here covers that case.
+ */
+function networkFirst(cacheName: string, fallback: () => Promise<Response | undefined>): RouteHandlerCallback {
+  const strategy = new NetworkFirst({
+    cacheName,
+    networkTimeoutSeconds: NETWORK_TIMEOUT_SECONDS,
+    plugins: [new ExpirationPlugin({ maxEntries: 64, maxAgeSeconds: 7 * 24 * 60 * 60 })],
+  });
+  return async (options) => {
+    const deadline = new Promise<undefined>((resolve) =>
+      // Slightly later, so a cached copy wins over the fallback.
+      setTimeout(() => resolve(undefined), NETWORK_TIMEOUT_SECONDS * 1000 + 250),
+    );
+    const response = await Promise.race([strategy.handle(options).catch(() => undefined), deadline]);
+    return response ?? (await fallback()) ?? Response.error();
+  };
+}
+
+const serwist: Serwist = new Serwist({
   precacheEntries: self.__SW_MANIFEST,
-  skipWaiting: true,
+  // A new worker waits until the user taps Update (Serwist then handles the
+  // SKIP_WAITING message). Until then the old precache keeps serving the open app.
+  skipWaiting: false,
   clientsClaim: true,
+  navigationPreload: false,
   runtimeCaching: [
     {
-      matcher: ({ url }) => {
-        const path = url.pathname;
-        return path.startsWith('/team-viewer') || path.startsWith('/match-scout') || path.startsWith('/pit-scout');
-      },
-      handler: new NetworkFirst({
-        cacheName: 'offline-pages-cache',
-        plugins: [
-          new ExpirationPlugin({
-            maxEntries: 100,
-            maxAgeSeconds: 30 * 24 * 60 * 60, // 30 Days
-          }),
-        ],
-      }),
+      // Shell pages come from the precache whatever their query string (?event=…).
+      // This is limited to page loads: Next's RSC requests use the same paths with
+      // ?_rsc=…, and answering those with HTML would force full page reloads.
+      matcher: ({ request, sameOrigin, url }) =>
+        sameOrigin && request.mode === "navigate" && SHELL_PAGES.includes(url.pathname),
+      handler: async ({ request, url }) => (await serwist.matchPrecache(url.pathname)) ?? fetch(request),
     },
-    ...defaultCache,
+    {
+      matcher: ({ sameOrigin, url }) => sameOrigin && url.pathname.startsWith("/api/"),
+      handler: new NetworkOnly(),
+    },
+    {
+      matcher: ({ request, sameOrigin }) => sameOrigin && request.mode === "navigate",
+      handler: networkFirst("pages", () => serwist.matchPrecache("/~offline")),
+    },
+    {
+      // When this fails, Next falls back to a full page load, handled above.
+      matcher: ({ request, sameOrigin }) => sameOrigin && request.headers.get("RSC") === "1",
+      handler: networkFirst("rsc", async () => undefined),
+    },
+    // Only the static-asset rules (they match by file extension). The others would
+    // also cache API responses and Firebase's cross-origin traffic.
+    ...defaultCache.filter(({ matcher }) => matcher instanceof RegExp && matcher.source !== ".*"),
   ],
 });
 

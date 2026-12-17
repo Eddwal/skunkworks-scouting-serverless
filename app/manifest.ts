@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: 'Skunkworks Scouting',
     short_name: 'Skunkworks',
     description: 'Skunkworks Scouting Application',
-    start_url: '/',
+    start_url: '/dashboard',
     display: 'standalone',
     background_color: '#ffffff',
     theme_color: '#000000',

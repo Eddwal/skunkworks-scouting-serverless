@@ -1,19 +1,17 @@
 import type { NextConfig } from "next"
-import { spawnSync } from "node:child_process";
-import withSerwistInit from "@serwist/next";
+import { withSerwist } from "@serwist/turbopack"
 
-const revision = spawnSync("git", ["rev-parse", "HEAD"], { encoding: "utf-8" }).stdout ?? crypto.randomUUID();
-
-const withSerwist = withSerwistInit({
-  swSrc: "app/sw.ts",
-  swDest: "public/sw.js",
-  additionalPrecacheEntries: [{ url: "/~offline", revision }],
-  disable: process.env.NODE_ENV !== "production",
-});
+// One ID per build: Next's build ID and the service worker precache revision.
+// Next evaluates this file in several processes, so the first evaluation stores
+// the ID in the environment for the others to inherit.
+process.env.BUILD_ID_OVERRIDE ??= crypto.randomUUID()
+const buildId = process.env.BUILD_ID_OVERRIDE
 
 const nextConfig: NextConfig = {
-    allowedDevOrigins: ['Eddys-MacBook-Pro.local'],
-    turbopack: {},
+  allowedDevOrigins: ["Eddys-MacBook-Pro.local"],
+  turbopack: {},
+  generateBuildId: async () => buildId,
+  env: { NEXT_PUBLIC_BUILD_ID: buildId },
 }
 
 export default withSerwist(nextConfig)
