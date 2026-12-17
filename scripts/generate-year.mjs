@@ -301,7 +301,7 @@ export function Year${year}CapabilitiesBadge({ capabilities }: { capabilities?: 
 
     // 7b. Create api.ts
     const apiContent = `import { z } from 'zod';
-import { baseSchema } from '../schema';
+import { baseSchema } from '../api-schema';
 
 export const teamAppendSchema = baseSchema.catchall(z.any());
 export const matchAppendSchema = baseSchema.catchall(z.any());
@@ -327,7 +327,7 @@ import { teamAppendSchema, matchAppendSchema } from './api';
 
 export const Game${year}: GameConfig = {
   year: '${year}',
-  name: '${name}',
+  name: ${JSON.stringify(name)},
   pitScout: {
     robotSchema,
     capabilitiesSchema,
