@@ -98,6 +98,8 @@ export function processAnalytics(currentAnalytics: any, matchData: any) {
 ```
 
 ### Security Note
+**Accounts must be admin-created.** The app treats any signed-in account as a team member, so turn off self sign-up in the Firebase console (Authentication → Settings → User actions → uncheck *Enable create (sign-up)*). Admins can still create users from **Manage Users**, because the Admin SDK isn't affected by that setting.
+
 To help with fast dashboard load times and to minimize rendering work done on scouting tablets the `/team-viewer` and `/pre-match` routes are statically rendered server side, and are only rerendered when new match or pit scout data is submitted. 
 
 This means that when a client requests one of these routes they will receive all scouting data for the selected team. If they are not authenticated they will still briefly receive this data before the `AuthGuard` routes them to login, meaning in theory a non-authenticated user could request the page via curl and access a JSON of the data. 
@@ -106,8 +108,8 @@ Given the fact that scouting data is not hyper-sensitive and accessing it unauth
 
 ## External API
 
-The application provides endpoints for authenticated users to append data to Team or Match documents from outside the app (e.g., from OCR as in 2026). 
-These endpoints require a valid Firebase Auth ID Token sent in the `Authorization` header (`Bearer <token>`).
+The application provides endpoints for admins to append data to Team or Match documents from outside the app (e.g., from OCR as in 2026). 
+These endpoints require a valid Firebase Auth ID Token for an account with the `admin` custom claim, sent in the `Authorization` header (`Bearer <token>`). Tokens from non-admin accounts get `403 Forbidden`.
 
 For now example API endpoints exist that just append any data passed to them to a team or match document.
 ### 1. Append Team Data

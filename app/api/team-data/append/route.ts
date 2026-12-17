@@ -3,7 +3,7 @@ import { adminDb } from '@/lib/firebase/firebase-admin';
 import { getGameConfig } from '@/lib/games';
 import { withAuth } from '@/lib/firebase/api-auth';
 
-export const POST = withAuth(async (req: NextRequest, token) => {
+export const POST = withAuth(async (req: NextRequest) => {
   const body = await req.json();
   const { eventId, teamId, year, data } = body;
   
@@ -29,4 +29,4 @@ export const POST = withAuth(async (req: NextRequest, token) => {
   await teamDocRef.set(data, { merge: true });
 
   return NextResponse.json({ success: true, message: 'Team data appended successfully' });
-});
+}, { requireAdmin: true });

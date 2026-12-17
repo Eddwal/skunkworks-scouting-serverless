@@ -11,11 +11,13 @@ export async function fetchEventTeamsFromTba(eventKey: string, clientToken?: str
   const token = clientToken || headersList.get('Authorization')?.split('Bearer ')[1];
   if (!token) throw new Error("Unauthorized");
   
+  let decodedToken;
   try {
-    await adminAuth.verifyIdToken(token);
-  } catch (err: any) {
+    decodedToken = await adminAuth.verifyIdToken(token);
+  } catch {
     throw new Error(`Auth verification failed.`);
   }
+  if (!decodedToken.admin) throw new Error("Forbidden: Only users with admin claim may import teams");
   
   const tbaHeaders = { 
     'X-TBA-Auth-Key': process.env.TBA_API_KEY!,

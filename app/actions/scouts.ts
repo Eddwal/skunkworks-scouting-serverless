@@ -11,6 +11,8 @@ export interface ScoutData {
 }
 
 export async function getScouts(): Promise<ScoutData[]> {
+  await verifyAdmin();
+
   const snapshot = await adminDb.collection('scouts').orderBy('name', 'asc').get();
   return snapshot.docs.map(doc => ({
     id: doc.id,

@@ -29,6 +29,14 @@ export async function uploadMatchScoutData(data: MatchData, clientToken?: string
     throw new Error("Missing matchKey in matchSetup");
   }
 
+  // Credit the scout leaderboard only for scouts on the roster, using the roster's
+  // name, so clients cannot invent scouts or impersonate a name.
+  let rosterScoutName: string | undefined;
+  if (typeof data.scoutId === 'string' && /^[A-Za-z0-9_-]+$/.test(data.scoutId)) {
+    const scoutDoc = await adminDb.collection('scouts').doc(data.scoutId).get();
+    rosterScoutName = scoutDoc.exists ? scoutDoc.data()?.name : undefined;
+  }
+
   const fullMatchDocRef = adminDb.collection('events').doc(eventId).collection('matches').doc(matchKey);
   const teamDocRef = adminDb.collection('events').doc(eventId).collection('teams').doc(dbTeamId);
   
@@ -108,10 +116,10 @@ export async function uploadMatchScoutData(data: MatchData, clientToken?: string
     transaction.set(teamDocRef, { analytics: finalAnalytics }, { merge: true });
 
     // Update scout leaderboard stats
-    if (data.scoutId && data.scoutName) {
+    if (data.scoutId && rosterScoutName) {
       const scoutStatRef = adminDb.collection('events').doc(eventId).collection('scoutStats').doc(data.scoutId);
       transaction.set(scoutStatRef, {
-        name: data.scoutName,
+        name: rosterScoutName,
         matchCount: FieldValue.increment(1),
         updatedAt: new Date().toISOString()
       }, { merge: true });
@@ -120,8 +128,8 @@ export async function uploadMatchScoutData(data: MatchData, clientToken?: string
   
   // Trigger cache invalidation for the Team Viewer and Standings dashboard
   try {
-    const { revalidateDashboards } = await import('@/app/actions/revalidate');
-    await revalidateDashboards();
+    const { revalidateDashboardCaches } = await import('@/lib/revalidate-dashboards');
+    revalidateDashboardCaches();
     const { revalidateTag } = await import('next/cache');
     revalidateTag(`scoutStats-${eventId}`, 'max');
   } catch (error) {

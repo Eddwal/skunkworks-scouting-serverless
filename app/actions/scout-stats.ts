@@ -2,6 +2,7 @@
 
 import { adminDb } from '@/lib/firebase/firebase-admin';
 import { unstable_cache } from 'next/cache';
+import { requireSignedIn } from '@/lib/firebase/server-auth';
 
 export interface ScoutLeaderboardEntry {
   id: string;
@@ -10,7 +11,9 @@ export interface ScoutLeaderboardEntry {
 }
 
 export async function getScoutLeaderboard(eventId: string): Promise<ScoutLeaderboardEntry[]> {
-  if (!eventId) return [];
+  await requireSignedIn();
+  // Event IDs are TBA keys like 2026wasam; anything else would just create junk cache entries.
+  if (!eventId || !/^[A-Za-z0-9_-]+$/.test(eventId)) return [];
 
   const fetchStats = unstable_cache(
     async () => {
