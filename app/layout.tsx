@@ -5,6 +5,7 @@ import { ThemeProvider } from "@/components/theme-provider"
 import { FirebaseSWProvider } from "@/lib/firebase/FirebaseSWProvider"
 import { AuthProvider } from "@/hooks/use-auth"
 import { AuthGuard } from "@/components/auth-guard"
+import { PwaProvider } from "@/components/pwa/pwa-provider"
 import { cn } from "@/lib/utils"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
@@ -66,11 +67,13 @@ export default function RootLayout({
       <body>
         <ThemeProvider>
           <TooltipProvider>
-            <FirebaseSWProvider>
-              <AuthProvider>
-                <AuthGuard>{children}</AuthGuard>
-              </AuthProvider>
-            </FirebaseSWProvider>
+            <PwaProvider>
+              <FirebaseSWProvider>
+                <AuthProvider>
+                  <AuthGuard>{children}</AuthGuard>
+                </AuthProvider>
+              </FirebaseSWProvider>
+            </PwaProvider>
             <Toaster />
           </TooltipProvider>
         </ThemeProvider>
