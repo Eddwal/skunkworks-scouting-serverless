@@ -1,10 +1,58 @@
-rules_version='2'
+rules_version = '2';
 
+// Any signed-in account is a team member: accounts are admin-created only
+// (self sign-up is disabled in Firebase Authentication settings).
+//
+// Almost everything is written server-side through the Admin SDK (server
+// actions and API routes), which bypasses these rules. Clients only read,
+// plus pit scouting, which writes pit fields onto a team doc from the browser
+// (app/(app)/pit-scout/pit-scout-form.tsx).
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /{document=**} {
-      // Require authentication for all data access
-      allow read, write: if request.auth != null;
+
+    function signedIn() {
+      return request.auth != null;
     }
+
+    // Top-level fields the pit scouting form may set on a team doc.
+    function onlyPitFields(keys) {
+      return keys.hasOnly([
+        'eventId', 'teamId', 'photoUrl', 'robot', 'capabilities',
+        'year', 'updatedAt', 'scoutId', 'scoutName'
+      ]);
+    }
+
+    match /events/{eventId} {
+      allow read: if signedIn();
+
+      match /matches/{matchId} {
+        allow read: if signedIn();
+      }
+
+      match /scoutStats/{scoutId} {
+        allow read: if signedIn();
+      }
+
+      match /teams/{teamId} {
+        allow read: if signedIn();
+
+        // Pit scouting. Never lets clients touch server-computed fields
+        // such as `analytics`, and keeps the doc's IDs consistent with its path.
+        allow create: if signedIn()
+          && onlyPitFields(request.resource.data.keys())
+          && request.resource.data.get('teamId', teamId) == teamId
+          && request.resource.data.get('eventId', eventId) == eventId;
+        allow update: if signedIn()
+          && onlyPitFields(request.resource.data.diff(resource.data).affectedKeys())
+          && request.resource.data.get('teamId', teamId) == teamId
+          && request.resource.data.get('eventId', eventId) == eventId;
+      }
+    }
+
+    match /scouts/{scoutId} {
+      allow read: if signedIn();
+    }
+
+    // Everything else (and every delete) is denied by default.
   }
 }
