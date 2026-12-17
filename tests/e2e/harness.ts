@@ -26,6 +26,18 @@ const env = {
   FIREBASE_STORAGE_EMULATOR_HOST: "127.0.0.1:9199",
 }
 
+/** Creates an event in the Firestore emulator. Returns a function that removes it. */
+export async function seedEvent(id: string, name: string, startDate: string): Promise<() => Promise<void>> {
+  process.loadEnvFile(".env")
+  const project = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID
+  const url = `http://127.0.0.1:8080/v1/projects/${project}/databases/(default)/documents/events/${id}`
+  const headers = { Authorization: "Bearer owner" } // Emulator-only admin access.
+  const fields = { name: { stringValue: name }, startDate: { stringValue: startDate }, teams: { arrayValue: {} } }
+  const response = await fetch(url, { method: "PATCH", headers, body: JSON.stringify({ fields }) })
+  if (!response.ok) throw new Error(`Could not seed ${id}: ${await response.text()}`)
+  return async () => void (await fetch(url, { method: "DELETE", headers }))
+}
+
 let server: ChildProcess | null = null
 
 async function responds(url: string): Promise<boolean> {

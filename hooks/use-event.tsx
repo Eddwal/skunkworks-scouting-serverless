@@ -2,6 +2,10 @@
 
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { useRouter, useSearchParams, usePathname } from 'next/navigation';
+import { collection, orderBy, query, type DocumentData } from 'firebase/firestore';
+import { db } from '@/lib/firebase/firebase-client';
+import { useDeviceCollection } from '@/hooks/use-device-collection';
+import { resolveActiveEventId } from '@/lib/offline/active-event';
 
 export interface ScoutingEvent {
   id: string;
@@ -16,12 +20,26 @@ interface EventContextType {
   events: ScoutingEvent[];
   activeEvent: ScoutingEvent | null;
   setActiveEvent: (eventId: string) => void;
+  /** The events on the device have answered, so `events` is no longer just the server-rendered list. */
+  eventsLoaded: boolean;
 }
+
+const eventsQuery = query(collection(db, 'events'), orderBy('startDate', 'desc'));
+
+const toEvent = (id: string, data: DocumentData): ScoutingEvent => ({
+  id,
+  name: data.name,
+  teams: data.teams || [],
+  city: data.city,
+  startDate: data.startDate,
+  endDate: data.endDate,
+});
 
 const EventContext = createContext<EventContextType>({
   events: [],
   activeEvent: null,
   setActiveEvent: () => {},
+  eventsLoaded: false,
 });
 
 export function EventProvider({ 
@@ -37,41 +55,35 @@ export function EventProvider({
   
   const eventIdParam = searchParams.get('event');
   
-  const [activeEvent, setActiveEventState] = useState<ScoutingEvent | null>(null);
+  const { items: events, answered: eventsLoaded } = useDeviceCollection(eventsQuery, toEvent, initialEvents);
+  const [activeEventId, setActiveEventId] = useState<string | null>(null);
+  const activeEvent = events.find(e => e.id === activeEventId) ?? null;
 
-  // Sync state on load and URL changes
+  // Sync state on load, on URL changes and when the event list changes
   useEffect(() => {
-    let currentEventId = eventIdParam;
-    
-    // If no event in URL, try to get from localStorage
-    if (!currentEventId) {
-      const savedEventId = localStorage.getItem('skunkworks_active_event');
-      if (savedEventId && initialEvents.find(e => e.id === savedEventId)) {
-        currentEventId = savedEventId;
-      } else if (initialEvents.length > 0) {
-        // Fallback to first event if none in localstorage
-        currentEventId = initialEvents[0].id;
-      }
+    const resolvedId = resolveActiveEventId({
+      urlId: eventIdParam,
+      savedId: localStorage.getItem('skunkworks_active_event'),
+      events,
+      deviceAnswered: eventsLoaded,
+    });
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setActiveEventId(resolvedId);
+
+    // Not in the list (yet): leave the saved event and the URL alone, so a
+    // later answer from the device can still decide.
+    if (!resolvedId || !events.some(e => e.id === resolvedId)) return;
+
+    localStorage.setItem('skunkworks_active_event', resolvedId);
+
+    // If URL doesn't match, update it
+    if (eventIdParam !== resolvedId) {
+      const params = new URLSearchParams(searchParams.toString());
+      params.set('event', resolvedId);
+      // Using replace to not pollute browser history
+      router.replace(`${pathname}?${params.toString()}`);
     }
-    
-    // Update active state
-    if (currentEventId) {
-      const eventObj = initialEvents.find(e => e.id === currentEventId) || null;
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setActiveEventState(eventObj);
-      if (eventObj) {
-        localStorage.setItem('skunkworks_active_event', eventObj.id);
-      }
-      
-      // If URL doesn't match, update it
-      if (eventIdParam !== currentEventId) {
-        const params = new URLSearchParams(searchParams.toString());
-        params.set('event', currentEventId);
-        // Using replace to not pollute browser history
-        router.replace(`${pathname}?${params.toString()}`);
-      }
-    }
-  }, [eventIdParam, initialEvents, pathname, router, searchParams]);
+  }, [eventIdParam, events, eventsLoaded, pathname, router, searchParams]);
 
   const setActiveEvent = (eventId: string) => {
     const params = new URLSearchParams(searchParams.toString());
@@ -82,7 +94,7 @@ export function EventProvider({
   };
 
   return (
-    <EventContext.Provider value={{ events: initialEvents, activeEvent, setActiveEvent }}>
+    <EventContext.Provider value={{ events, activeEvent, setActiveEvent, eventsLoaded }}>
       {children}
     </EventContext.Provider>
   );

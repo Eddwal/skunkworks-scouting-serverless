@@ -1,6 +1,6 @@
 import { initializeApp, getApps, getApp, type FirebaseOptions } from 'firebase/app';
 import { getAuth, connectAuthEmulator, type Auth } from 'firebase/auth';
-import { getFirestore, connectFirestoreEmulator, type Firestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, memoryLocalCache } from 'firebase/firestore';
+import { CACHE_SIZE_UNLIMITED, getFirestore, connectFirestoreEmulator, type Firestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, memoryLocalCache } from 'firebase/firestore';
 import { getStorage, connectStorageEmulator, type FirebaseStorage } from 'firebase/storage';
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "firebase/app-check";
 import { limitTokenWait } from "./app-check-limit";
@@ -26,7 +26,8 @@ let firestoreDb: Firestore;
 try {
   firestoreDb = initializeFirestore(firebaseApp, {
     localCache: typeof window !== 'undefined' 
-      ? persistentLocalCache({ tabManager: persistentMultipleTabManager() }) 
+      // Unlimited, so cleanup never drops a schedule a tablet needs offline.
+      ? persistentLocalCache({ tabManager: persistentMultipleTabManager(), cacheSizeBytes: CACHE_SIZE_UNLIMITED })
       : memoryLocalCache()
   });
 } catch (e) {
